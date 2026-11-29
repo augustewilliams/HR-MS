@@ -5,33 +5,20 @@ import java.util.ArrayList;
 
 public class App {
     public static void main(String[] args) {
-        // Create new Application
         App a = new App();
-
-        // Connect to database
         a.connect();
 
-        // Extract employee salary information
-        ArrayList<Employee> employees = a.getAllSalaries();
-
-        // Print list of Employees
+        Department dept = a.getDepartment("Sales");
+        ArrayList<Employee> employees = a.getSalariesByDepartment(dept);
         a.printSalaries(employees);
 
-        // Disconnect from database
         a.disconnect();
     }
 
-    /**
-     * Connection to MySQL database.
-     */
     private Connection con = null;
 
-    /**
-     * Connect to the MySQL database.
-     */
     public void connect() {
         try {
-            // Load Database driver
             Class.forName("com.mysql.cj.jdbc.Driver");
         } catch (ClassNotFoundException e) {
             System.out.println("Could not load SQL driver");
@@ -42,9 +29,7 @@ public class App {
         for (int i = 0; i < retries; ++i) {
             System.out.println("Connecting to database...");
             try {
-                // Wait a bit for db to start
                 Thread.sleep(30000);
-                // Connect to database
                 con = DriverManager.getConnection(
                         "jdbc:mysql://db:3306/employees?allowPublicKeyRetrieval=true&useSSL=false",
                         "root",
@@ -61,13 +46,9 @@ public class App {
         }
     }
 
-    /**
-     * Disconnect from the MySQL database.
-     */
     public void disconnect() {
         if (con != null) {
             try {
-                // Close connection
                 con.close();
             } catch (Exception e) {
                 System.out.println("Error closing connection to database");
@@ -76,23 +57,49 @@ public class App {
     }
 
     /**
-     * Gets all the current employees and salaries.
-     *
-     * @return A list of all employees and salaries, or null if there is an error.
+     * Gets a department by name.
      */
-    public ArrayList<Employee> getAllSalaries() {
+    public Department getDepartment(String dept_name) {
         try {
-            // Create an SQL statement
             Statement stmt = con.createStatement();
-            // Create string for SQL statement
+            String strSelect =
+                    "SELECT dept_no, dept_name "
+                            + "FROM departments "
+                            + "WHERE dept_name = '" + dept_name + "'";
+            ResultSet rset = stmt.executeQuery(strSelect);
+            if (rset.next()) {
+                Department dept = new Department();
+                dept.dept_no = rset.getString("dept_no");
+                dept.dept_name = rset.getString("dept_name");
+                return dept;
+            }
+            return null;
+        } catch (Exception e) {
+            System.out.println(e.getMessage());
+            System.out.println("Failed to get department details");
+            return null;
+        }
+    }
+
+    /**
+     * Gets all the current employees and salaries for a given department.
+     */
+    public ArrayList<Employee> getSalariesByDepartment(Department dept) {
+        if (dept == null) {
+            return null;
+        }
+        try {
+            Statement stmt = con.createStatement();
             String strSelect =
                     "SELECT employees.emp_no, employees.first_name, employees.last_name, salaries.salary "
-                            + "FROM employees, salaries "
-                            + "WHERE employees.emp_no = salaries.emp_no AND salaries.to_date = '9999-01-01' "
+                            + "FROM employees, salaries, dept_emp, departments "
+                            + "WHERE employees.emp_no = salaries.emp_no "
+                            + "AND employees.emp_no = dept_emp.emp_no "
+                            + "AND dept_emp.dept_no = departments.dept_no "
+                            + "AND salaries.to_date = '9999-01-01' "
+                            + "AND departments.dept_no = '" + dept.dept_no + "' "
                             + "ORDER BY employees.emp_no ASC";
-            // Execute SQL statement
             ResultSet rset = stmt.executeQuery(strSelect);
-            // Extract employee information
             ArrayList<Employee> employees = new ArrayList<Employee>();
             while (rset.next()) {
                 Employee emp = new Employee();
@@ -112,17 +119,19 @@ public class App {
 
     /**
      * Prints a list of employees.
-     *
-     * @param employees The list of employees to print.
      */
     public void printSalaries(ArrayList<Employee> employees) {
-        // Print header
+        if (employees == null) {
+            System.out.println("No employees");
+            return;
+        }
         System.out.println(String.format("%-10s %-15s %-20s %-8s", "Emp No", "First Name", "Last Name", "Salary"));
-        // Loop over all employees in the list
         for (Employee emp : employees) {
+            if (emp == null) continue;
             String emp_string =
                     String.format("%-10s %-15s %-20s %-8s",
                             emp.emp_no, emp.first_name, emp.last_name, emp.salary);
             System.out.println(emp_string);
         }
-    }}
+    }
+}
